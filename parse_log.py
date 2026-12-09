@@ -1,87 +1,74 @@
-"""
-Clean up the vocollect a500 log files
+"""Clean fixed-width Vocollect A500 logs and package the result as a ZIP."""
 
-Sample of file
-
-(08/07/14 14:22:33 BST) 14:22:19.317 - 2557045: PLATFORM LOG: [pid 4194306] [tid 86638674] 2557024: NETWORKD: [14:22.19 - SDIO86881 - DFKHRF]  authenticated AP [00:a0:57:1b:43:7e]
-(08/07/14 14:22:33 BST) 14:22:19.318 - 2557046: PLATFORM LOG: [pid 419
-(08/07/14 14:25:04 BST) 14:24:51.047 - 2708775: ^^<sil>                  39635360 -1.00 <@@yB24H2dszxGNXjTo8TbCAD8CsYoE+gLsBiuJSMakqrrFSw5VFIDvgA==
-(08/07/14 14:25:04 BST) 14:24:51.135 - 2708863: <@@xMtM0sQWa/ZWicA9BEGiTUg22ETMBhjCxuXXt57bP43kKjcPscXdjEbrH72EMtHO9hOCmP4/sBQ=
-(08/07/14 14:25:04 BST) 14:24:51.138 - 2708866: ^^3                      39635360 6.28 <@@yB24H2dszxGPsvQCFaorzh/t/UGgekSRi0ITlmNJ4fXFSw5VFIDvgA==
-(08/07/14 14:25:04 BST) 14:24:51.141 - 2708869: VKillSpeech called with killType 0
-(08/07/14 14:25:04 BST) 14:24:51.143 - 2708871: Entering: <Node ("Initialize")> of dialog: Dialog 024ABB10 ("Digits")
-
-"""
-import time
+import argparse
+import logging
+import tempfile
 import zipfile
-import os
+from pathlib import Path
 
-def scan_file(filename):
-    #data structure is a dictionary
-    output_file = 'cleaned_' + filename
-    #remove older version of outputfile
-    if os.path.isfile(output_file):
-        os.remove(output_file)
-    counter = 1
-    #storage = {}   
-    t0= time.clock()
-    if filename:
-        with open(filename) as fp:
-            for line in fp:
-                counter += 1
-                line_date = line[1:9]
-                #print(line_date)
-                time_stamp = line[24:36]
-                line_number = line[39:46]
-                line_content = clean_line(line[46:])
-                write_to_file(line_date, time_stamp ,line_content ,filename)
-                #save_to_data_structure(time_stamp, line_number, line_content, storage)
-                print ('reading log line :',counter)
-    t= time.clock() - t0 # t is wall seconds elapsed (floating point)
-    print ('finished read in :', t)
-    return output_file
+logger = logging.getLogger(__name__)
 
-#clean up our lines to remove detritus  ': <@@' and   ': ^^'   identify noise detectionon the device           
-def clean_line(line):
-    if line[:5] == ': <@@' or line[:4] == ': ^^':
-        #print(line)
-        line = ''
-    return line
-    
-def write_to_file(line_date, time_stamp, line_content, filename):
-    output_file = 'cleaned_' + filename
-    f = open(output_file,'a')
-    f.write(line_date + ',' + time_stamp  + ','  + line_content)
-    
-#save our log file for future manipulation   
-def save_to_data_structure(time_stamp, line_number, line_content, storage):
-    dkey = time_stamp + '_' + line_number
-    storage[dkey]= line_content
-    
-def zip(filename):
-    outputfile = filename[:-3] + 'zip'
-    #delete previous version of zip
-    if os.path.isfile(outputfile):
-        os.remove(outputfile)
-    f = zipfile.ZipFile(outputfile,'w',zipfile.ZIP_DEFLATED)
-    f.write(filename)
-    f.close()
-    print('File now zipped')
-    
-def main():
-    #filename = 'Log_574224101_2014-07-03_17-24-03-744.txt'  
-    filename = 'log.txt'
-    outputfile = scan_file(filename)
-    #print(storage)
-    zip(outputfile)
-    print('DONE')
-    
-     
-if __name__ == "__main__": 
-    main()
-        
-        
 
-        
-        
-        
+def format_record(line: str) -> str:
+    date = line[1:9]
+    timestamp = line[24:36]
+    content = line[46:]
+    if content.startswith((": <@@", ": ^^")):
+        content = "\n" if line.endswith("\n") else ""
+    return f"{date},{timestamp},{content}"
+
+
+def process_log(source: Path, *, encoding: str = "utf-8") -> tuple[Path, Path]:
+    cleaned = source.with_name(f"cleaned_{source.name}")
+    archive = cleaned.with_suffix(".zip")
+    if cleaned.suffix.lower() == ".zip":
+        archive = cleaned.with_name(f"{cleaned.name}.zip")
+
+    with source.open(encoding=encoding) as log:
+        directory = source.parent.resolve()
+        if source.resolve() in (directory / cleaned.name, directory / archive.name):
+            raise OSError("An output path would replace the input log")
+
+        with tempfile.TemporaryDirectory(dir=directory) as staging:
+            staged_cleaned = Path(staging) / cleaned.name
+            staged_archive = Path(staging) / archive.name
+            staged_cleaned.touch(mode=0o600)
+            staged_archive.touch(mode=0o600)
+            with staged_cleaned.open("w", encoding="utf-8", newline="\n") as output:
+                for line in log:
+                    output.write(format_record(line))
+
+            with zipfile.ZipFile(staged_archive, "w", zipfile.ZIP_DEFLATED) as bundle:
+                bundle.write(staged_cleaned, arcname=cleaned.name)
+
+            staged_cleaned.replace(cleaned)
+            staged_archive.replace(archive)
+
+    return cleaned, archive
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "logfile",
+        nargs="?",
+        type=Path,
+        default=Path("log.txt"),
+        help="input log (default: log.txt)",
+    )
+    parser.add_argument("--encoding", default="utf-8", help="input text encoding (default: utf-8)")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+
+    try:
+        cleaned, archive = process_log(args.logfile, encoding=args.encoding)
+    except (OSError, UnicodeError, LookupError) as error:
+        logger.error("%s", error)
+        return 1
+
+    logger.info("Wrote %s and %s", cleaned, archive)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
