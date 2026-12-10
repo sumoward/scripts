@@ -13,6 +13,7 @@ SAMPLE_LOG = (
     b"(08/07/14 14:25:04 BST) 14:24:51.135 - 2708863: <@@xMtM0sQWa/ZWicA9BEGiTUg22ETMBhjCxuXX=\r\n"
     b"(08/07/14 14:25:04 BST) 14:24:51.138 - 2708866: ^^3                      39635360 6.28 <@@yB24H2dsz==\r\n"
     b"(08/07/14 14:25:04 BST) 14:24:51.141 - 2708869: VKillSpeech called with killType 0 \xe9\r\n"
+    b"(08/07/14 14:25:04 BST) 14:24:51.143 - 2708871: bare\rcarriage return\n"
 )
 
 EXPECTED_CLEANED = (
@@ -20,6 +21,7 @@ EXPECTED_CLEANED = (
     b"08/07/14,14:24:51.135,"
     b"08/07/14,14:24:51.138,"
     b"08/07/14,14:24:51.141,: VKillSpeech called with killType 0 \xe9\r\n"
+    b"08/07/14,14:24:51.143,: bare\rcarriage return\n"
 )
 
 

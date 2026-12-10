@@ -30,7 +30,7 @@ def scan_file(filename):
     #storage = {}   
     t0 = time.perf_counter()
     if filename:
-        with open(filename, encoding=LOG_ENCODING, newline='') as fp:
+        with open(filename, encoding=LOG_ENCODING, newline='\n') as fp:
             for line in fp:
                 counter += 1
                 line_date = line[1:9]
