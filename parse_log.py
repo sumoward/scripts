@@ -16,6 +16,10 @@ import time
 import zipfile
 import os
 
+# latin-1 maps every byte to a code point, so device logs round-trip byte-for-byte
+# as they did under Python 2's byte strings.
+LOG_ENCODING = 'latin-1'
+
 def scan_file(filename):
     #data structure is a dictionary
     output_file = 'cleaned_' + filename
@@ -24,9 +28,9 @@ def scan_file(filename):
         os.remove(output_file)
     counter = 1
     #storage = {}   
-    t0= time.clock()
+    t0 = time.perf_counter()
     if filename:
-        with open(filename) as fp:
+        with open(filename, encoding=LOG_ENCODING, newline='\n') as fp:
             for line in fp:
                 counter += 1
                 line_date = line[1:9]
@@ -37,7 +41,7 @@ def scan_file(filename):
                 write_to_file(line_date, time_stamp ,line_content ,filename)
                 #save_to_data_structure(time_stamp, line_number, line_content, storage)
                 print ('reading log line :',counter)
-    t= time.clock() - t0 # t is wall seconds elapsed (floating point)
+    t = time.perf_counter() - t0  # t is wall seconds elapsed (floating point)
     print ('finished read in :', t)
     return output_file
 
@@ -50,8 +54,8 @@ def clean_line(line):
     
 def write_to_file(line_date, time_stamp, line_content, filename):
     output_file = 'cleaned_' + filename
-    f = open(output_file,'a')
-    f.write(line_date + ',' + time_stamp  + ','  + line_content)
+    with open(output_file, 'a', encoding=LOG_ENCODING, newline='') as f:
+        f.write(line_date + ',' + time_stamp + ',' + line_content)
     
 #save our log file for future manipulation   
 def save_to_data_structure(time_stamp, line_number, line_content, storage):
@@ -63,9 +67,8 @@ def zip(filename):
     #delete previous version of zip
     if os.path.isfile(outputfile):
         os.remove(outputfile)
-    f = zipfile.ZipFile(outputfile,'w',zipfile.ZIP_DEFLATED)
-    f.write(filename)
-    f.close()
+    with zipfile.ZipFile(outputfile, 'w', zipfile.ZIP_DEFLATED) as f:
+        f.write(filename)
     print('File now zipped')
     
 def main():
