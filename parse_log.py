@@ -6,25 +6,35 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+LOG_ENCODING = "latin-1"
+
 logger = logging.getLogger(__name__)
+
+
+def clean_line(content: str) -> str:
+    return "" if content.startswith((": <@@", ": ^^")) else content
 
 
 def format_record(line: str) -> str:
     date = line[1:9]
     timestamp = line[24:36]
     content = line[46:]
-    if content.startswith((": <@@", ": ^^")):
-        content = "\n" if line.endswith("\n") else ""
-    return f"{date},{timestamp},{content}"
+    message = clean_line(content)
+    if content and not message:
+        if content.endswith("\r\n"):
+            message = "\r\n"
+        elif content.endswith("\n"):
+            message = "\n"
+    return f"{date},{timestamp},{message}"
 
 
-def process_log(source: Path, *, encoding: str = "utf-8") -> tuple[Path, Path]:
+def process_log(source: Path, *, encoding: str = LOG_ENCODING) -> tuple[Path, Path]:
     cleaned = source.with_name(f"cleaned_{source.name}")
     archive = cleaned.with_suffix(".zip")
     if cleaned.suffix.lower() == ".zip":
         archive = cleaned.with_name(f"{cleaned.name}.zip")
 
-    with source.open(encoding=encoding) as log:
+    with source.open(encoding=encoding, newline="\n") as log:
         directory = source.parent.resolve()
         if source.resolve() in (directory / cleaned.name, directory / archive.name):
             raise OSError("An output path would replace the input log")
@@ -34,7 +44,7 @@ def process_log(source: Path, *, encoding: str = "utf-8") -> tuple[Path, Path]:
             staged_archive = Path(staging) / archive.name
             staged_cleaned.touch(mode=0o600)
             staged_archive.touch(mode=0o600)
-            with staged_cleaned.open("w", encoding="utf-8", newline="\n") as output:
+            with staged_cleaned.open("w", encoding=encoding, newline="") as output:
                 for line in log:
                     output.write(format_record(line))
 
@@ -56,7 +66,11 @@ def main(argv: list[str] | None = None) -> int:
         default=Path("log.txt"),
         help="input log (default: log.txt)",
     )
-    parser.add_argument("--encoding", default="utf-8", help="input text encoding (default: utf-8)")
+    parser.add_argument(
+        "--encoding",
+        default=LOG_ENCODING,
+        help="log encoding for reading and writing (default: %(default)s)",
+    )
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 
