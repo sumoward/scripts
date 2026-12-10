@@ -89,6 +89,22 @@ def test_refuses_to_replace_symlinked_input(tmp_path: Path) -> None:
     assert not (tmp_path / "cleaned_log.zip").exists()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks may require extra privileges")
+@pytest.mark.parametrize("filename", ["cleaned_log.txt", "cleaned_log.zip"])
+def test_refuses_output_symlink_pointing_to_input(tmp_path: Path, filename: str) -> None:
+    source = tmp_path / "log.txt"
+    shutil.copyfile(SAMPLE_LOG, source)
+    output = tmp_path / filename
+    output.symlink_to(source)
+
+    with pytest.raises(OSError, match="would replace the input log"):
+        process_log(source)
+
+    assert source.read_bytes() == SAMPLE_LOG.read_bytes()
+    assert output.is_symlink()
+    assert set(tmp_path.iterdir()) == {source, output}
+
+
 def test_alternate_encoding_and_zip_suffix(tmp_path: Path) -> None:
     source = tmp_path / "shift.ZIP"
     source.write_bytes(b"(08/07/14 14:25:04 BST) 14:24:51.141 - 2708869: \x80")

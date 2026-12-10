@@ -2,6 +2,7 @@
 
 import argparse
 import logging
+import os
 import tempfile
 import zipfile
 from pathlib import Path
@@ -36,7 +37,7 @@ def process_log(source: Path, *, encoding: str = LOG_ENCODING) -> tuple[Path, Pa
 
     with source.open(encoding=encoding, newline="\n") as log:
         directory = source.parent.resolve()
-        if source.resolve() in (directory / cleaned.name, directory / archive.name):
+        if any(path.exists() and os.path.samefile(source, path) for path in (cleaned, archive)):
             raise OSError("An output path would replace the input log")
 
         with tempfile.TemporaryDirectory(dir=directory) as staging:
