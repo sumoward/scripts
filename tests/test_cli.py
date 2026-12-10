@@ -60,6 +60,22 @@ def test_decoding_error_preserves_existing_outputs(tmp_path: Path) -> None:
     assert set(tmp_path.iterdir()) == {source, cleaned, archive}
 
 
+def test_archive_move_failure_preserves_existing_cleaned_log(tmp_path: Path) -> None:
+    source = tmp_path / "log.txt"
+    shutil.copyfile(SAMPLE_LOG, source)
+    cleaned = tmp_path / "cleaned_log.txt"
+    cleaned.write_bytes(b"previous log")
+    archive = tmp_path / "cleaned_log.zip"
+    archive.mkdir()
+
+    with pytest.raises(OSError):
+        process_log(source)
+
+    assert cleaned.read_bytes() == b"previous log"
+    assert archive.is_dir()
+    assert set(tmp_path.iterdir()) == {source, cleaned, archive}
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="symlinks may require extra privileges")
 def test_replaces_output_symlinks_without_following_them(tmp_path: Path) -> None:
     source = tmp_path / "log.txt"

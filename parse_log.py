@@ -52,8 +52,8 @@ def process_log(source: Path, *, encoding: str = LOG_ENCODING) -> tuple[Path, Pa
             with zipfile.ZipFile(staged_archive, "w", zipfile.ZIP_DEFLATED) as bundle:
                 bundle.write(staged_cleaned, arcname=cleaned.name)
 
-            staged_cleaned.replace(cleaned)
             staged_archive.replace(archive)
+            staged_cleaned.replace(cleaned)
 
     return cleaned, archive
 
